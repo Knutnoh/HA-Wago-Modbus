@@ -1,0 +1,269 @@
+(* Erfundenes Beispielprojekt für die Tests von wago_sps (kein echtes Anlagenprojekt) *)
+
+(* @NESTEDCOMMENTS := 'Yes' *)
+(* @PATH := '' *)
+(* @OBJECTFLAGS := '0, 8' *)
+(* @SYMFILEFLAGS := '2048' *)
+FUNCTION_BLOCK FB_Eltako_EUD12NPN_UC_2
+(* Kurzfassung der Schnittstelle *)
+VAR_INPUT
+	xEIN_Taster: BOOL;                  (* Taster *)
+	xEIN_Schalter: BOOL;                (* Schaltbit *)
+	xHand_Reset: BOOL;
+	iSollwert_pro: INT;                 (* Helligkeit 0..100 %
+	                                       mehrzeiliger Kommentar *)
+	rmaxDimmerZeit_in_sec: REAL := 5.0;
+END_VAR
+VAR_OUTPUT
+	xOUT: BOOL;
+	xLampenStatus: BOOL;
+	iHelligkeit_pro: INT;               (* -1 = unbekannt *)
+END_VAR
+VAR
+	iAktion: INT;
+END_VAR
+(* @END_DECLARATION := '0' *)
+xOUT := xEIN_Taster;
+END_FUNCTION_BLOCK
+
+(* @NESTEDCOMMENTS := 'Yes' *)
+(* @PATH := '' *)
+(* @OBJECTFLAGS := '0, 8' *)
+(* @SYMFILEFLAGS := '2048' *)
+PROGRAM OG_Beleuchtung
+VAR
+	Arbeitszimmer: FB_Eltako_EUD12NPN_UC_2;
+	Flur_OG: FB_Eltako_EUD12NPN_UC_2;
+END_VAR
+(* @END_DECLARATION := '0' *)
+_CFC_BODY
+_ELEMENT
+_ID: 1
+_MACROID: -1
+_POS: 30, 5
+_TYPE: _BOX
+_INSTANCE: 1
+_INSTANCENAME: Arbeitszimmer
+_TYPENAME: FB_Eltako_EUD12NPN_UC_2
+_ENENO: 0
+_INPUTS: 5
+_IN
+_INPUTID: 2
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 3
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 4
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_OUTPUTS: 3
+_END
+_ELEMENT
+_ID: 2
+_MACROID: -1
+_POS: 10, 5
+_TYPE: _INPUT
+_TEXT: TA_Arbeitszimmer
+_NEGATE: 0
+_END
+_ELEMENT
+_ID: 3
+_MACROID: -1
+_POS: 10, 6
+_TYPE: _INPUT
+_TEXT: SPS_Bit1_IPS_Adresse_12288
+_NEGATE: 0
+_END
+_ELEMENT
+_ID: 4
+_MACROID: -1
+_POS: 10, 8
+_TYPE: _INPUT
+_TEXT: SPS_INT200_IPS_Adresse_12488
+_NEGATE: 0
+_END
+_ELEMENT
+_ID: 5
+_MACROID: -1
+_POS: 50, 5
+_TYPE: _OUTPUT
+_TEXT: BEL_Arbeitszimmer
+_INPUTID: 1
+_INPUTIDX: 0
+_NEGATE: 0
+_SETRESET: _NONE
+_END
+_ELEMENT
+_ID: 6
+_MACROID: -1
+_POS: 50, 6
+_TYPE: _OUTPUT
+_TEXT: SPS_Bit1_IPS_Adresse_12288
+_INPUTID: 1
+_INPUTIDX: 1
+_NEGATE: 0
+_SETRESET: _NONE
+_END
+_ELEMENT
+_ID: 7
+_MACROID: -1
+_POS: 50, 7
+_TYPE: _OUTPUT
+_TEXT: SPS_INT200_IPS_Adresse_12488
+_INPUTID: 1
+_INPUTIDX: 2
+_NEGATE: 0
+_SETRESET: _NONE
+_END
+_ELEMENT
+_ID: 10
+_MACROID: -1
+_POS: 30, 15
+_TYPE: _BOX
+_INSTANCE: 1
+_INSTANCENAME: Flur_OG
+_TYPENAME: FB_Eltako_EUD12NPN_UC_2
+_ENENO: 0
+_INPUTS: 5
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_IN
+_INPUTID: 0
+_INPUTIDX: 0
+_NEGATE: 0
+_END
+_OUTPUTS: 3
+_END
+_ELEMENT
+_ID: 11
+_MACROID: -1
+_POS: 50, 16
+_TYPE: _OUTPUT
+_TEXT: SPS_Bit2_IPS_Adresse_12289
+_INPUTID: 10
+_INPUTIDX: 1
+_NEGATE: 0
+_SETRESET: _NONE
+_END
+_ELEMENT
+_ID: 12
+_MACROID: -1
+_POS: 3, 2
+_TYPE: _COMMENT
+_TEXT: Licht Arbeitszimmer
+_END
+END_PROGRAM
+
+(* @NESTEDCOMMENTS := 'Yes' *)
+(* @PATH := '' *)
+(* @OBJECTFLAGS := '0, 8' *)
+(* @SYMFILEFLAGS := '2048' *)
+PROGRAM PLC_PRG
+VAR
+	rZaehler: REAL;
+END_VAR
+(* @END_DECLARATION := '0' *)
+OG_Beleuchtung();
+SPS_REAL500_IPS_Adresse_13288 := SPS_REAL500_IPS_Adresse_13288 + 0.5; (* Zaehler *)
+IF SPS_Bit4_IPS_Adresse_12291 THEN
+	SPS_Word100_IPS_Adresse_12388 := 7;
+END_IF;
+END_PROGRAM
+
+(* @NESTEDCOMMENTS := 'Yes' *)
+(* @GLOBAL_VARIABLE_LIST := 'IP_Symcon_Variablen' *)
+(* @PATH := '' *)
+(* @OBJECTFLAGS := '0, 8' *)
+(* @SYMFILEFLAGS := '0' *)
+VAR_GLOBAL
+	(*------------ Bits ------------*)
+	SPS_Bit1_IPS_Adresse_12288  AT %MX0.0:BOOL;	(*Modbusadresse 12288*) (*Arbeitszimmer schreiben*)
+	SPS_Bit2_IPS_Adresse_12289  AT %MX0.1:BOOL;	(*Modbusadresse 12289*)
+	SPS_Bit3_IPS_Adresse_12290  AT %MX0.2:BOOL;	(*Modbusadresse 12290*)(*Klingel an/aus*)
+	SPS_Bit4_IPS_Adresse_12291  AT %MX0.3:BOOL;	(*Modbusadresse 12291*)
+	SPS_Bit18_IPS_Adresse_12305 AT %MX1.1:BOOL;	(*Modbusadresse 12305*)
+	(* mehrzeiliger Kommentar
+	   SPS_Alt AT %MX9.9:BOOL;  darf nicht erkannt werden *)
+	SPS_BYTE105_IPS_Adresse_12340 AT %MB105 :BYTE := 100;	(*Modbusadresse 12340*) (*Jalousie Beispiel*)
+	SPS_Word100_IPS_Adresse_12388 AT %MW100 :WORD;	(*Modbusadresse 12388*)
+	SPS_INT200_IPS_Adresse_12488 AT %MW200 :INT;	(*Modbusadresse 12488*)
+	SPS_INT201_IPS_Adresse_12489 AT %MW201 :INT;	(*Modbusadresse 12489*)
+	SPS_SINT402_IPS_Adresse_12690 AT %MW402 :SINT;	(*Modbusadresse 12690*)
+	SPS_REAL500_IPS_Adresse_13288 AT %MD500 :REAL;	(*Modbusadresse 13288*)(*Zaehler Keller*)
+	SPS_REAL506_IPS_Adresse_13300 AT %MD506 :REAL;	(*Modbusadresse 13300*)
+	SPS_DINT510_IPS_Adresse_13308 AT %MD510 :DINT;	(*Modbusadresse 13999*)
+	Fenster_Bad AT %IX0.2 : BOOL;	(* Fensterkontakt *)
+	xIntern : BOOL;
+END_VAR
+VAR_GLOBAL CONSTANT
+	K_Max AT %MW300 : INT := 5;
+END_VAR
+
+(* @OBJECT_END := 'IP_Symcon_Variablen' *)
+
+PLC_CONFIGURATION
+_GLOBAL
+_VERSION: 3
+_END_GLOBAL
+
+_MODULE: '3S'
+_SECTION_NAME: 'Type_1_4_Channels'
+_MODULE_NAME: '0750-9999/0400-0004 4 DI Generic'
+_CHANNEL
+_SECTION_NAME: 'BOOLOnX_I'
+_SYMBOLIC_NAME: 'TA_Arbeitszimmer'
+_COMMENT: 'Ch_1 Digital input'
+_IECADR: %IX0.0
+_END_CHANNEL
+_CHANNEL
+_SECTION_NAME: 'BOOLOnX_I'
+_SYMBOLIC_NAME: ''
+_COMMENT: 'Ch_2 Digital input'
+_IECADR: %IX0.1
+_END_CHANNEL
+_END_MODULE
+_MODULE: '3S'
+_SECTION_NAME: 'Type_1_4_Channels'
+_MODULE_NAME: '0750-9999/0400-0004 4 DO Generic'
+_CHANNEL
+_SECTION_NAME: 'BOOLOnX_Q'
+_SYMBOLIC_NAME: 'BEL_Arbeitszimmer'
+_COMMENT: 'Ch_1 Digital output'
+_IECADR: %QX0.0
+_END_CHANNEL
+_END_MODULE
+PLC_END

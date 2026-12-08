@@ -1,0 +1,15 @@
+{
+  "domain": "wago_sps",
+  "name": "WAGO SPS (CODESYS 2.3)",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["file_upload"],
+  "dhcp": [{ "macaddress": "0030DE*" }],
+  "documentation": "https://github.com/Knutnoh/ha-wago-discovery",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Knutnoh/ha-wago-discovery/issues",
+  "loggers": ["pymodbus"],
+  "requirements": ["pymodbus>=3.6.0"],
+  "version": "0.1.0"
+}

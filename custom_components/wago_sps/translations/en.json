@@ -1,0 +1,87 @@
+{
+  "config": {
+    "flow_title": "WAGO PLC ({host})",
+    "step": {
+      "user": {
+        "title": "WAGO 750-881 with CODESYS project",
+        "description": "Address of the PLC (or of the Modbus proxy) and the CODESYS 2.3 export file (Project → Export, *.EXP). Instead of uploading you may give a path inside the HA config folder, e.g. `wago/project.exp`.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "unit_id": "Unit ID",
+          "exp_file": "Upload EXP file",
+          "exp_path": "…or path in the config folder"
+        },
+        "data_description": {
+          "host": "IP of the PLC or of the modbus-proxy add-on",
+          "unit_id": "The 750-881 ignores the unit ID; some proxies need 1"
+        }
+      }
+    },
+    "error": {
+      "invalid_exp": "The file is not a usable CODESYS export (no addressed variables found).",
+      "cannot_connect": "Could not connect via Modbus TCP."
+    },
+    "abort": {
+      "already_configured": "This PLC is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WAGO PLC",
+        "menu_options": {
+          "entitaeten": "Choose entities",
+          "neu_einlesen": "Import changed EXP file",
+          "einstellungen": "Connection and polling"
+        }
+      },
+      "entitaeten": {
+        "title": "Choose entities",
+        "description": "Dimmer lights and REAL counters used by the program are preselected. Flags and physical I/O only appear when selected here. Physical I/O is read only.",
+        "data": {
+          "lichter": "Lights (Eltako dimmers)",
+          "merker_bits": "Flag bits → switches",
+          "merker_worte": "Flag words/bytes → numbers",
+          "merker_real": "REAL flags → sensors",
+          "eingaenge": "Physical inputs (read only)",
+          "ausgaenge": "Physical outputs (read only)"
+        }
+      },
+      "neu_einlesen": {
+        "title": "Re-import EXP file",
+        "description": "New variables are added, removed ones are marked (HA then shows them as no longer provided). Existing entities keep their IDs.",
+        "data": {
+          "exp_file": "Upload EXP file",
+          "exp_path": "…or path in the config folder"
+        }
+      },
+      "neu_eingelesen": {
+        "title": "Imported",
+        "description": "New: {added} · No longer in the project: {removed}\n\n{removed_list}\n\nSubmit reloads the integration."
+      },
+      "einstellungen": {
+        "title": "Connection and polling",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "unit_id": "Unit ID",
+          "scan_interval": "Polling interval (seconds)",
+          "word_swap": "32-bit values: high word first"
+        }
+      }
+    },
+    "error": {
+      "invalid_exp": "The file is not a usable CODESYS export."
+    },
+    "abort": {
+      "no_project": "No project data stored – please re-import the EXP file."
+    }
+  },
+  "issues": {
+    "removed_variables": {
+      "title": "WAGO PLC: {count} variable(s) no longer in the project",
+      "description": "Missing after the last EXP import: {keys}. Their entities are unavailable and can be deleted under Settings → Entities."
+    }
+  }
+}

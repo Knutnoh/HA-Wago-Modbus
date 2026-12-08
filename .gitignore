@@ -1,0 +1,9 @@
+.venv*/
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv-ha-install.log
+# never commit real project exports; only the made-up test fixture is allowed
+*.exp
+*.EXP
+!tests/fixtures/beispiel.exp

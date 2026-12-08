@@ -1,0 +1,87 @@
+{
+  "config": {
+    "flow_title": "WAGO SPS ({host})",
+    "step": {
+      "user": {
+        "title": "WAGO 750-881 mit CODESYS-Projekt",
+        "description": "Adresse der SPS (oder des Modbus-Proxys) und die CODESYS-2.3-Exportdatei (Projekt → Exportieren, *.EXP). Statt hochzuladen kann auch ein Pfad im HA-Konfigurationsordner angegeben werden, z. B. `wago/projekt.exp`.",
+        "data": {
+          "host": "Host / IP-Adresse",
+          "port": "Port",
+          "unit_id": "Unit-ID",
+          "exp_file": "EXP-Datei hochladen",
+          "exp_path": "…oder Pfad im Konfigurationsordner"
+        },
+        "data_description": {
+          "host": "IP der SPS oder des modbus-proxy-Add-ons",
+          "unit_id": "Die 750-881 ignoriert die Unit-ID; manche Proxys brauchen 1"
+        }
+      }
+    },
+    "error": {
+      "invalid_exp": "Die Datei ist keine verwendbare CODESYS-Exportdatei (keine adressierten Variablen gefunden).",
+      "cannot_connect": "Keine Modbus-TCP-Verbindung möglich."
+    },
+    "abort": {
+      "already_configured": "Diese SPS ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "WAGO SPS",
+        "menu_options": {
+          "entitaeten": "Entitäten auswählen",
+          "neu_einlesen": "Geänderte EXP-Datei einlesen",
+          "einstellungen": "Verbindung und Abfrage"
+        }
+      },
+      "entitaeten": {
+        "title": "Entitäten auswählen",
+        "description": "Dimmer-Lichter und im Programm benutzte REAL-Zähler sind vorausgewählt. Merker und physische E/A erscheinen erst, wenn sie hier ausgewählt werden. Physische E/A sind nur lesbar.",
+        "data": {
+          "lichter": "Lichter (Eltako-Dimmer)",
+          "merker_bits": "Merker-Bits → Schalter",
+          "merker_worte": "Merker-Worte/-Bytes → Zahlen",
+          "merker_real": "REAL-Merker → Sensoren",
+          "eingaenge": "Physische Eingänge (nur lesen)",
+          "ausgaenge": "Physische Ausgänge (nur lesen)"
+        }
+      },
+      "neu_einlesen": {
+        "title": "EXP-Datei neu einlesen",
+        "description": "Neue Variablen werden ergänzt, entfernte markiert (Home Assistant zeigt sie dann als „nicht mehr bereitgestellt“). Bestehende Entitäten behalten ihre IDs.",
+        "data": {
+          "exp_file": "EXP-Datei hochladen",
+          "exp_path": "…oder Pfad im Konfigurationsordner"
+        }
+      },
+      "neu_eingelesen": {
+        "title": "Eingelesen",
+        "description": "Neu: {added} · Nicht mehr im Projekt: {removed}\n\n{removed_list}\n\nMit „Absenden“ wird die Integration neu geladen."
+      },
+      "einstellungen": {
+        "title": "Verbindung und Abfrage",
+        "data": {
+          "host": "Host / IP-Adresse",
+          "port": "Port",
+          "unit_id": "Unit-ID",
+          "scan_interval": "Abfrageintervall (Sekunden)",
+          "word_swap": "32-Bit-Werte: höherwertiges Wort zuerst"
+        }
+      }
+    },
+    "error": {
+      "invalid_exp": "Die Datei ist keine verwendbare CODESYS-Exportdatei."
+    },
+    "abort": {
+      "no_project": "Keine Projektdaten gespeichert – bitte die EXP-Datei neu einlesen."
+    }
+  },
+  "issues": {
+    "removed_variables": {
+      "title": "WAGO SPS: {count} Variable(n) nicht mehr im Projekt",
+      "description": "Nach dem letzten Einlesen der EXP-Datei fehlen: {keys}. Die zugehörigen Entitäten sind nicht mehr verfügbar und können unter Einstellungen → Entitäten gelöscht werden."
+    }
+  }
+}
