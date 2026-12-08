@@ -5,10 +5,10 @@
   "config_flow": true,
   "dependencies": ["file_upload"],
   "dhcp": [{ "macaddress": "0030DE*" }],
-  "documentation": "https://github.com/Knutnoh/ha-wago-discovery",
+  "documentation": "https://github.com/Knutnoh/HA-Wago-Modbus",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/Knutnoh/ha-wago-discovery/issues",
+  "issue_tracker": "https://github.com/Knutnoh/HA-Wago-Modbus/issues",
   "loggers": ["pymodbus"],
   "requirements": ["pymodbus>=3.6.0"],
   "version": "0.1.0"
