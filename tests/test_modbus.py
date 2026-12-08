@@ -87,7 +87,7 @@ async def test_concurrent_users_share_one_connection(wago):
 async def test_illegal_block_only_hides_its_points(wago):
     client = WagoModbus("127.0.0.1", wago.port)
     ok = modbus_point("%MW10", "INT")
-    bad = modbus_point("%IW300", "INT")  # PFC IN area – not served by the fake -> exception 2
+    bad = modbus_point("%IW600", "INT")  # input area (2) – not served by the fake -> exception 2
     try:
         vals = await client.read_points([ok, bad])
     finally:
@@ -145,3 +145,20 @@ async def test_reconnect_after_server_restart(wago):
             await wago2.stop()
     finally:
         await client.close()
+
+
+async def test_host_name_falls_back_to_ipv4(wago):
+    """'localhost' may resolve to ::1 first; the fake (like many proxies) only listens on IPv4."""
+    client = WagoModbus("localhost", wago.port)
+    try:
+        info = await client.device_info()
+    finally:
+        await client.close()
+    assert info["item"] == 881
+
+
+async def test_unknown_host_fails_fast():
+    client = WagoModbus("nichtda.invalid", 502)
+    with pytest.raises(WagoConnectionError):
+        await client.device_info()
+    await client.close()

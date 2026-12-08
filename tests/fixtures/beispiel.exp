@@ -227,6 +227,10 @@ VAR_GLOBAL
 	SPS_REAL506_IPS_Adresse_13300 AT %MD506 :REAL;	(*Modbusadresse 13300*)
 	SPS_DINT510_IPS_Adresse_13308 AT %MD510 :DINT;	(*Modbusadresse 13999*)
 	Fenster_Bad AT %IX0.2 : BOOL;	(* Fensterkontakt *)
+	BWM_Flur AT %IX0.3 : BOOL;	(* Bewegungsmelder Flur *)
+	Rollo_Kueche_Auf AT %MX2.0 : BOOL;
+	Rollo_Kueche_Ab AT %MX2.1 : BOOL;
+	Temp_Wohnen AT %MW50 : INT;	(* Temperatur Wohnzimmer in 0,1 Grad *)
 	xIntern : BOOL;
 END_VAR
 VAR_GLOBAL CONSTANT

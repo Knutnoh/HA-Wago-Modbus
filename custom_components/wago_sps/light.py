@@ -1,8 +1,6 @@
-"""Eltako EUD12NPN-UC dimmers driven by FB_Eltako_EUD12NPN_UC_… in the PLC.
+"""Lights: on/off bit, optionally a brightness word 0..100 % (Eltako FB version 2: -1 / 0xFFFF = unknown).
 
-On/off is the flag bit (coil) the block writes its status back to. With FB version 2 a flag word carries the
-brightness 0..100 %; the block writes the actual value back, -1 (0xFFFF) means unknown (e.g. dimmed at the
-push button). Write order as documented in eltako/HOMEASSISTANT.md: brightness word first, then the bit.
+Write order (as the Eltako block expects): brightness word first, then the bit.
 """
 from __future__ import annotations
 
@@ -13,7 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import WagoConfigEntry
-from .entity import WagoEntity, specs_for
+from .entity import WagoEntity, devices_for
 
 
 def pct_to_brightness(pct: int) -> int:
@@ -27,13 +25,13 @@ def brightness_to_pct(brightness: int) -> int:
 
 async def async_setup_entry(hass: HomeAssistant, entry: WagoConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(WagoLight(coordinator, s) for s in specs_for(coordinator, "light"))
+    async_add_entities(WagoLight(coordinator, d) for d in devices_for(coordinator, "light"))
 
 
 class WagoLight(WagoEntity, LightEntity):
     def __init__(self, coordinator, spec) -> None:
         super().__init__(coordinator, spec)
-        self._dimmable = "brightness" in spec.points
+        self._dimmable = "brightness" in self.pts
         mode = ColorMode.BRIGHTNESS if self._dimmable else ColorMode.ONOFF
         self._attr_color_mode = mode
         self._attr_supported_color_modes = {mode}
@@ -64,10 +62,10 @@ class WagoLight(WagoEntity, LightEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         items = []
         if self._dimmable and ATTR_BRIGHTNESS in kwargs:
-            items.append((self.spec.points["brightness"], brightness_to_pct(kwargs[ATTR_BRIGHTNESS])))
+            items.append((self.pts["brightness"], brightness_to_pct(kwargs[ATTR_BRIGHTNESS])))
             self._last_brightness = kwargs[ATTR_BRIGHTNESS]
-        items.append((self.spec.points["state"], True))
+        items.append((self.pts["state"], True))
         await self.coordinator.async_write(items)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.async_write([(self.spec.points["state"], False)])
+        await self.coordinator.async_write([(self.pts["state"], False)])

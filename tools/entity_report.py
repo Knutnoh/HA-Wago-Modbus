@@ -1,7 +1,7 @@
-"""Which entities would wago_sps create for an EXP file? Offline, without Home Assistant or a PLC.
+"""What does wago_sps offer for an EXP file? Offline, without Home Assistant or a PLC.
 
     python tools/entity_report.py projekt.exp            # counts only
-    python tools/entity_report.py projekt.exp --names    # plus one line per entity
+    python tools/entity_report.py projekt.exp --names    # plus one line per data point and suggestion
 """
 from __future__ import annotations
 
@@ -11,16 +11,10 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_components" / "wago_sps"))
 
+from wago_core.catalog import project_points  # noqa: E402
+from wago_core.devices import DEVICE_TYPES, suggest  # noqa: E402
 from wago_core.discovery import discover  # noqa: E402
 from wago_core.exp_parser import decode_bytes, parse_exp  # noqa: E402
-
-LABELS = {
-    "light": "Licht",
-    "switch": "Schalter",
-    "number": "Zahl",
-    "sensor": "Sensor",
-    "binary_sensor": "Binärsensor",
-}
 
 
 def main(argv: list[str]) -> int:
@@ -28,21 +22,20 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     proj = parse_exp(decode_bytes(Path(argv[0]).read_bytes()))
+    named = project_points(proj)
     res = discover(proj)
+    sugg = suggest(res, named)
     print(f"POUs: {len(proj.pous)}  GVL-Variablen: {len(proj.variables)}  E/A-Kanäle mit Namen: {len(proj.io_channels)}")
-    print(f"{'Typ':<12} {'automatisch':>11} {'wählbar':>8}")
-    for platform, c in res.counts().items():
-        print(f"{LABELS.get(platform, platform):<12} {c['auto']:>11} {c['optional']:>8}")
-    by_cat = Counter(e.category for e in res.entities)
-    print("Kategorien:", ", ".join(f"{k}={v}" for k, v in sorted(by_cat.items())))
-    lights = [e for e in res.entities if e.platform == "light"]
-    print(f"Lichter mit Helligkeitswort: {sum('brightness' in e.points for e in lights)} von {len(lights)}")
-    print(f"im Programm benutzt (wählbar): {sum(e.used and not e.auto for e in res.entities)}")
+    areas = Counter(p.address[1] for p in named)
+    print(f"Datenpunkte mit Namen: {len(named)} (Merker {areas['M']}, Eingänge {areas['I']}, Ausgänge {areas['Q']}),"
+          f" schreibbar: {sum(p.writable for p in named)}")
+    print("Gerätevorschläge:", ", ".join(f"{DEVICE_TYPES[t].label}: {n}" for t, n in Counter(s.type for s in sugg).items()) or "keine")
     print(f"Warnungen: {len(res.warnings)}")
     if "--names" in argv:
-        for e in res.entities:
-            pts = ", ".join(f"{r}={p.table}{p.address}" for r, p in e.points.items())
-            print(f"{'A' if e.auto else '-'} {e.platform:<13} {e.name} [{e.floor or ''}] {pts}")
+        for p in named:
+            print(f"  {p.label()}{'  (schreibbar)' if p.writable else ''}")
+        for s in sugg:
+            print(f"V {s.summary()}" + (f" · {s.area_name}" if s.area_name else ""))
         for w in res.warnings:
             print("WARNUNG", w)
     return 0

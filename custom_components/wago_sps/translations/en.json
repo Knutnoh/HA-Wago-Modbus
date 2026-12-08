@@ -3,23 +3,30 @@
     "flow_title": "WAGO PLC ({host})",
     "step": {
       "user": {
-        "title": "WAGO 750-881 with CODESYS project",
-        "description": "Address of the PLC (or of the Modbus proxy) and the CODESYS 2.3 export file (Project → Export, *.EXP). Instead of uploading you may give a path inside the HA config folder, e.g. `wago/project.exp`.",
+        "title": "Connect WAGO 750-881",
+        "description": "Address of the PLC or of the Modbus proxy (e.g. the Modbus proxy app installed in Home Assistant). The PLC is then scanned read-only for inputs, outputs and flags.\n\nOptional: the CODESYS 2.3 project (Project → Export, *.EXP). Data points then carry their names and comments, and recognised devices (e.g. Eltako dimmers) are suggested. Instead of uploading you may give a path inside the HA config folder, e.g. `wago/project.exp`.",
         "data": {
           "host": "Host / IP address",
           "port": "Port",
           "unit_id": "Unit ID",
-          "exp_file": "Upload EXP file",
+          "exp_file": "Upload EXP file (optional)",
           "exp_path": "…or path in the config folder"
         },
         "data_description": {
-          "host": "IP of the PLC or of the modbus-proxy add-on",
+          "host": "IP of the PLC or host/IP of the Modbus proxy",
           "unit_id": "The 750-881 ignores the unit ID; some proxies need 1"
+        }
+      },
+      "vorschlaege": {
+        "title": "PLC found",
+        "description": "Found: {io}.\n\nSuggestions from the project: {count}. Recognised function blocks (e.g. dimmers) are preselected, matches by name are only offered – please check them. Selected ones are created as devices; add more later via “Configure → Create device”.",
+        "data": {
+          "vorschlaege": "Create devices"
         }
       }
     },
     "error": {
-      "invalid_exp": "The file is not a usable CODESYS export (no addressed variables found).",
+      "invalid_exp": "The file is not a usable CODESYS export (no addressed variables).",
       "cannot_connect": "Could not connect via Modbus TCP."
     },
     "abort": {
@@ -31,34 +38,87 @@
       "init": {
         "title": "WAGO PLC",
         "menu_options": {
-          "entitaeten": "Choose entities",
-          "neu_einlesen": "Import changed EXP file",
+          "geraet_neu": "Create device",
+          "geraet_bearbeiten": "Edit / delete device",
+          "vorschlaege": "Suggestions from the project",
+          "projekt": "Upload project (EXP)",
+          "scannen": "Scan PLC again",
           "einstellungen": "Connection and polling"
         }
       },
-      "entitaeten": {
-        "title": "Choose entities",
-        "description": "Dimmer lights and REAL counters used by the program are preselected. Flags and physical I/O only appear when selected here. Physical I/O is read only.",
+      "geraet_neu": {
+        "title": "Device",
+        "description": "Kind, name and area of the device. The next step picks the data points.",
         "data": {
-          "lichter": "Lights (Eltako dimmers)",
-          "merker_bits": "Flag bits → switches",
-          "merker_worte": "Flag words/bytes → numbers",
-          "merker_real": "REAL flags → sensors",
-          "eingaenge": "Physical inputs (read only)",
-          "ausgaenge": "Physical outputs (read only)"
+          "typ": "Kind",
+          "name": "Name",
+          "bereich": "Area (room)"
         }
       },
-      "neu_einlesen": {
-        "title": "Re-import EXP file",
-        "description": "New variables are added, removed ones are marked (HA then shows them as no longer provided). Existing entities keep their IDs.",
+      "geraet_datenpunkte": {
+        "title": "{typ}: {name}",
+        "description": "Pick data points from the list (searchable) or type an address, e.g. `%MX12.3`, `%MW40`, `%MD5:REAL`, `%IX256.0`. Only flags (%M…) and the fieldbus variables %IX/%IW256–511 can be written – the PLC program rewrites physical outputs every cycle.",
+        "data": {
+          "state": "Bit (switch / state)",
+          "brightness": "Brightness 0–100 % (word, optional)",
+          "value": "Value (word/REAL)",
+          "setpoint": "Set point (word/REAL, writable)",
+          "current": "Actual temperature (optional)",
+          "enable": "Enable bit (optional)",
+          "valve": "Valve/pump active (bit, optional)",
+          "up": "Bit UP",
+          "down": "Bit DOWN",
+          "stop": "Bit STOP (optional)",
+          "position": "Write position 0–100 % (optional)",
+          "position_ist": "Read position 0–100 % (optional)",
+          "invertieren": "Invert",
+          "geraeteklasse": "Kind of contact",
+          "faktor": "Factor (raw × factor)",
+          "einheit": "Unit",
+          "minimum": "Minimum",
+          "maximum": "Maximum",
+          "modus": "Control",
+          "impuls_ms": "Pulse length",
+          "position_invertieren": "Reverse position (PLC: 100 = closed)"
+        }
+      },
+      "geraet_bearbeiten": {
+        "title": "Edit device",
+        "data": {
+          "geraet": "Device",
+          "loeschen": "Delete"
+        }
+      },
+      "vorschlaege": {
+        "title": "Suggestions from the project",
+        "description": "{count} devices from the CODESYS project that are not created yet.",
+        "data": {
+          "vorschlaege": "Create"
+        }
+      },
+      "projekt": {
+        "title": "Upload CODESYS project",
+        "description": "Export from CODESYS 2.3 (Project → Export). Existing devices stay unchanged.",
         "data": {
           "exp_file": "Upload EXP file",
           "exp_path": "…or path in the config folder"
         }
       },
-      "neu_eingelesen": {
-        "title": "Imported",
-        "description": "New: {added} · No longer in the project: {removed}\n\n{removed_list}\n\nSubmit reloads the integration."
+      "projekt_eingelesen": {
+        "title": "Project imported",
+        "description": "Named data points: {named} · new device suggestions: {suggestions}"
+      },
+      "scannen": {
+        "title": "Scan PLC",
+        "description": "Reads (read only) modules, inputs/outputs and a range of flags. The values help with the assignment.",
+        "data": {
+          "marker_words": "Flag words %MW0 … (count)",
+          "marker_bit_words": "Flag bits in the first … words (%MX)"
+        }
+      },
+      "gescannt": {
+        "title": "Scanned",
+        "description": "{io}. Data points to choose from: {points}."
       },
       "einstellungen": {
         "title": "Connection and polling",
@@ -72,16 +132,32 @@
       }
     },
     "error": {
-      "invalid_exp": "The file is not a usable CODESYS export."
+      "invalid_exp": "The file is not a usable CODESYS export.",
+      "cannot_connect": "Could not connect via Modbus TCP.",
+      "required": "Required",
+      "invalid_address": "Unknown or unreachable address",
+      "wrong_kind_bit": "A bit (BOOL) is needed here",
+      "wrong_kind_num": "A word or REAL is needed here",
+      "not_writable": "Read only – pick a flag (%M…) or %IX/%IW256–511"
     },
     "abort": {
-      "no_project": "No project data stored – please re-import the EXP file."
+      "no_suggestions": "No open suggestions. Upload a CODESYS project to get suggestions."
     }
   },
-  "issues": {
-    "removed_variables": {
-      "title": "WAGO PLC: {count} variable(s) no longer in the project",
-      "description": "Missing after the last EXP import: {keys}. Their entities are unavailable and can be deleted under Settings → Entities."
+  "selector": {
+    "geraeteklasse": {
+      "options": {
+        "window": "Window",
+        "door": "Door",
+        "garage_door": "Garage door",
+        "opening": "Opening"
+      }
+    },
+    "modus": {
+      "options": {
+        "impuls": "Pulse (push button)",
+        "dauer": "Continuous signal"
+      }
     }
   }
 }

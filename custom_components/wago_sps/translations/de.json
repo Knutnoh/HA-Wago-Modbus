@@ -3,23 +3,30 @@
     "flow_title": "WAGO SPS ({host})",
     "step": {
       "user": {
-        "title": "WAGO 750-881 mit CODESYS-Projekt",
-        "description": "Adresse der SPS (oder des Modbus-Proxys) und die CODESYS-2.3-Exportdatei (Projekt → Exportieren, *.EXP). Statt hochzuladen kann auch ein Pfad im HA-Konfigurationsordner angegeben werden, z. B. `wago/projekt.exp`.",
+        "title": "WAGO 750-881 verbinden",
+        "description": "Adresse der SPS oder des Modbus-Proxys (z. B. die in Home Assistant installierte Modbus-Proxy-App). Die SPS wird danach nur lesend nach Ein-/Ausgängen und Merkern durchsucht.\n\nOptional: das CODESYS-2.3-Projekt (Projekt → Exportieren, *.EXP). Dann tragen die Datenpunkte ihre Namen und Kommentare, und erkannte Geräte (z. B. Eltako-Dimmer) werden vorgeschlagen. Statt Hochladen geht auch ein Pfad im HA-Konfigurationsordner, z. B. `wago/projekt.exp`.",
         "data": {
           "host": "Host / IP-Adresse",
           "port": "Port",
           "unit_id": "Unit-ID",
-          "exp_file": "EXP-Datei hochladen",
+          "exp_file": "EXP-Datei hochladen (optional)",
           "exp_path": "…oder Pfad im Konfigurationsordner"
         },
         "data_description": {
-          "host": "IP der SPS oder des modbus-proxy-Add-ons",
+          "host": "IP der SPS oder Host/IP des Modbus-Proxys",
           "unit_id": "Die 750-881 ignoriert die Unit-ID; manche Proxys brauchen 1"
+        }
+      },
+      "vorschlaege": {
+        "title": "SPS gefunden",
+        "description": "Gefunden: {io}.\n\nVorschläge aus dem Projekt: {count}. Erkannte Funktionsbausteine (z. B. Dimmer) sind vorausgewählt, Treffer anhand von Namen nur angeboten – bitte prüfen. Markierte werden als Geräte angelegt; weitere Geräte legst du später unter „Konfigurieren → Gerät anlegen“ an.",
+        "data": {
+          "vorschlaege": "Geräte anlegen"
         }
       }
     },
     "error": {
-      "invalid_exp": "Die Datei ist keine verwendbare CODESYS-Exportdatei (keine adressierten Variablen gefunden).",
+      "invalid_exp": "Die Datei ist kein verwendbarer CODESYS-Export (keine adressierten Variablen).",
       "cannot_connect": "Keine Modbus-TCP-Verbindung möglich."
     },
     "abort": {
@@ -31,34 +38,87 @@
       "init": {
         "title": "WAGO SPS",
         "menu_options": {
-          "entitaeten": "Entitäten auswählen",
-          "neu_einlesen": "Geänderte EXP-Datei einlesen",
+          "geraet_neu": "Gerät anlegen",
+          "geraet_bearbeiten": "Gerät bearbeiten / löschen",
+          "vorschlaege": "Vorschläge aus dem Projekt",
+          "projekt": "Projekt (EXP) hochladen",
+          "scannen": "SPS neu durchsuchen",
           "einstellungen": "Verbindung und Abfrage"
         }
       },
-      "entitaeten": {
-        "title": "Entitäten auswählen",
-        "description": "Dimmer-Lichter und im Programm benutzte REAL-Zähler sind vorausgewählt. Merker und physische E/A erscheinen erst, wenn sie hier ausgewählt werden. Physische E/A sind nur lesbar.",
+      "geraet_neu": {
+        "title": "Gerät",
+        "description": "Art, Name und Bereich des Geräts. Im nächsten Schritt wählst du die Datenpunkte.",
         "data": {
-          "lichter": "Lichter (Eltako-Dimmer)",
-          "merker_bits": "Merker-Bits → Schalter",
-          "merker_worte": "Merker-Worte/-Bytes → Zahlen",
-          "merker_real": "REAL-Merker → Sensoren",
-          "eingaenge": "Physische Eingänge (nur lesen)",
-          "ausgaenge": "Physische Ausgänge (nur lesen)"
+          "typ": "Art",
+          "name": "Name",
+          "bereich": "Bereich (Raum)"
         }
       },
-      "neu_einlesen": {
-        "title": "EXP-Datei neu einlesen",
-        "description": "Neue Variablen werden ergänzt, entfernte markiert (Home Assistant zeigt sie dann als „nicht mehr bereitgestellt“). Bestehende Entitäten behalten ihre IDs.",
+      "geraet_datenpunkte": {
+        "title": "{typ}: {name}",
+        "description": "Datenpunkte aus der Liste wählen (durchsuchbar) oder eine Adresse eintippen, z. B. `%MX12.3`, `%MW40`, `%MD5:REAL`, `%IX256.0`. Schreiben geht nur auf Merker (%M…) und die Feldbus-Variablen %IX/%IW256–511 – physische Ausgänge überschreibt das SPS-Programm in jedem Zyklus.",
+        "data": {
+          "state": "Bit (Schalten / Zustand)",
+          "brightness": "Helligkeit 0–100 % (Wort, optional)",
+          "value": "Wert (Wort/REAL)",
+          "setpoint": "Sollwert (Wort/REAL, schreibbar)",
+          "current": "Isttemperatur (optional)",
+          "enable": "Freigabe-Bit (optional)",
+          "valve": "Ventil/Pumpe aktiv (Bit, optional)",
+          "up": "Bit AUF",
+          "down": "Bit AB",
+          "stop": "Bit STOPP (optional)",
+          "position": "Position 0–100 % schreiben (optional)",
+          "position_ist": "Position 0–100 % lesen (optional)",
+          "invertieren": "Invertieren",
+          "geraeteklasse": "Art des Kontakts",
+          "faktor": "Faktor (Rohwert × Faktor)",
+          "einheit": "Einheit",
+          "minimum": "Minimum",
+          "maximum": "Maximum",
+          "modus": "Ansteuerung",
+          "impuls_ms": "Impulsdauer",
+          "position_invertieren": "Position umkehren (SPS: 100 = zu)"
+        }
+      },
+      "geraet_bearbeiten": {
+        "title": "Gerät bearbeiten",
+        "data": {
+          "geraet": "Gerät",
+          "loeschen": "Löschen"
+        }
+      },
+      "vorschlaege": {
+        "title": "Vorschläge aus dem Projekt",
+        "description": "{count} Geräte aus dem CODESYS-Projekt, die noch nicht angelegt sind.",
+        "data": {
+          "vorschlaege": "Anlegen"
+        }
+      },
+      "projekt": {
+        "title": "CODESYS-Projekt hochladen",
+        "description": "Export aus CODESYS 2.3 (Projekt → Exportieren). Bestehende Geräte bleiben unverändert.",
         "data": {
           "exp_file": "EXP-Datei hochladen",
           "exp_path": "…oder Pfad im Konfigurationsordner"
         }
       },
-      "neu_eingelesen": {
-        "title": "Eingelesen",
-        "description": "Neu: {added} · Nicht mehr im Projekt: {removed}\n\n{removed_list}\n\nMit „Absenden“ wird die Integration neu geladen."
+      "projekt_eingelesen": {
+        "title": "Projekt eingelesen",
+        "description": "Datenpunkte mit Namen: {named} · neue Gerätevorschläge: {suggestions}"
+      },
+      "scannen": {
+        "title": "SPS durchsuchen",
+        "description": "Liest (nur lesend) Klemmen, Ein-/Ausgänge und einen Merkerbereich. Die Werte helfen beim Zuordnen.",
+        "data": {
+          "marker_words": "Merkerworte %MW0 … (Anzahl)",
+          "marker_bit_words": "Merkerbits in den ersten … Worten (%MX)"
+        }
+      },
+      "gescannt": {
+        "title": "Durchsucht",
+        "description": "{io}. Datenpunkte zur Auswahl: {points}."
       },
       "einstellungen": {
         "title": "Verbindung und Abfrage",
@@ -67,21 +127,37 @@
           "port": "Port",
           "unit_id": "Unit-ID",
           "scan_interval": "Abfrageintervall (Sekunden)",
-          "word_swap": "32-Bit-Werte: höherwertiges Wort zuerst"
+          "word_swap": "32-Bit-Werte: oberes Wort zuerst"
         }
       }
     },
     "error": {
-      "invalid_exp": "Die Datei ist keine verwendbare CODESYS-Exportdatei."
+      "invalid_exp": "Die Datei ist kein verwendbarer CODESYS-Export.",
+      "cannot_connect": "Keine Modbus-TCP-Verbindung möglich.",
+      "required": "Pflichtfeld",
+      "invalid_address": "Unbekannte oder nicht erreichbare Adresse",
+      "wrong_kind_bit": "Hier wird ein Bit (BOOL) gebraucht",
+      "wrong_kind_num": "Hier wird ein Wort oder REAL gebraucht",
+      "not_writable": "Nur lesbar – bitte einen Merker (%M…) oder %IX/%IW256–511 wählen"
     },
     "abort": {
-      "no_project": "Keine Projektdaten gespeichert – bitte die EXP-Datei neu einlesen."
+      "no_suggestions": "Keine offenen Vorschläge. Lade ein CODESYS-Projekt hoch, um Vorschläge zu bekommen."
     }
   },
-  "issues": {
-    "removed_variables": {
-      "title": "WAGO SPS: {count} Variable(n) nicht mehr im Projekt",
-      "description": "Nach dem letzten Einlesen der EXP-Datei fehlen: {keys}. Die zugehörigen Entitäten sind nicht mehr verfügbar und können unter Einstellungen → Entitäten gelöscht werden."
+  "selector": {
+    "geraeteklasse": {
+      "options": {
+        "window": "Fenster",
+        "door": "Tür",
+        "garage_door": "Garagentor",
+        "opening": "Öffnung"
+      }
+    },
+    "modus": {
+      "options": {
+        "impuls": "Impuls (Taster)",
+        "dauer": "Dauersignal"
+      }
     }
   }
 }

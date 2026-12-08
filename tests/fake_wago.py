@@ -2,8 +2,10 @@
 
 Implements FC1 (read coils), FC3 (read holding registers), FC5, FC6, FC15, FC16 on the 750-881 map:
 coils 0x3000-0x7FFF = %MX0.0-%MX1279.15 (shared memory with the flag words %MW, as on the real PLC),
-registers 0x0000-0x00FF (%IW), 0x0200-0x02FF (%QW), 0x1031 (MAC), 0x2010-0x2012 (firmware/series/item),
-0x3000-0x5FFF (%MW). Other addresses answer with exception 2 (illegal data address).
+registers 0x0000-0x00FF (%IW), 0x0200-0x02FF (%QW), 0x0300-0x03FF (PFC IN %IW256..), 0x1022-0x1025 (process
+image sizes), 0x1031 (MAC), 0x2010-0x2012 (firmware/series/item), 0x2030 (module list, read as one block),
+0x3000-0x5FFF (%MW); PFC IN bits %IX256.0.. as coils 0x2000-0x2FFF.
+Other addresses answer with exception 2 (illegal data address).
 Counts requests and connections so tests can check the integration's Modbus footprint.
 """
 from __future__ import annotations
@@ -17,6 +19,10 @@ class FakeWago:
         self.mw = [0] * 12288  # flag words %MW0..; %MX are bits inside them
         self.iw = [0] * 256
         self.qw = [0] * 256
+        self.pfc_in = [0] * 256  # %IW256..%IW511
+        # default node: 1x 750-459 (4 AI), 2x 4 DI, 1x 4 DO
+        self.sizes = (0, 64, 4, 8)  # analog out bits, analog in bits, digital out bits, digital in bits
+        self.modules = [881, 459, 0x8401, 0x8401, 0x8402]
         self.mac = (0x0030, 0xDE01, 0x0203)
         self.info = (0x000F, 750, 881)  # firmware index, series, item
         self.requests: list[tuple[int, int, int]] = []  # (fc, address, count)
@@ -42,6 +48,10 @@ class FakeWago:
             return self.iw[addr]
         if 0x200 <= addr <= 0x2FF:
             return self.qw[addr - 0x200]
+        if 0x300 <= addr <= 0x3FF:
+            return self.pfc_in[addr - 0x300]
+        if 0x1022 <= addr <= 0x1025:
+            return self.sizes[addr - 0x1022]
         if 0x1031 <= addr <= 0x1033:
             return self.mac[addr - 0x1031]
         if 0x2010 <= addr <= 0x2012:
@@ -57,11 +67,27 @@ class FakeWago:
         if 0 <= addr <= 0xFF:
             self.qw[addr] = value & 0xFFFF
             return True
+        if 0x300 <= addr <= 0x3FF:
+            self.pfc_in[addr - 0x300] = value & 0xFFFF
+            return True
         return False
 
     @staticmethod
     def _coil_ok(addr: int) -> bool:
-        return 0x3000 <= addr <= 0x7FFF and (addr - 0x3000) // 16 < 12288
+        return 0x2000 <= addr <= 0x2FFF or (0x3000 <= addr <= 0x7FFF and (addr - 0x3000) // 16 < 12288)
+
+    def _bit_mem(self, addr: int) -> tuple[list[int], int, int]:
+        mem, base = (self.pfc_in, 0x2000) if addr < 0x3000 else (self.mw, 0x3000)
+        w, b = divmod(addr - base, 16)
+        return mem, w, b
+
+    def get_coil(self, addr: int) -> bool:
+        mem, w, b = self._bit_mem(addr)
+        return bool((mem[w] >> b) & 1)
+
+    def set_coil(self, addr: int, value: bool) -> None:
+        mem, w, b = self._bit_mem(addr)
+        mem[w] = (mem[w] | (1 << b)) if value else (mem[w] & ~(1 << b) & 0xFFFF)
 
     # ------------------------------------------------------------------ protocol
     def handle(self, pdu: bytes) -> bytes:
@@ -76,7 +102,7 @@ class FakeWago:
             if fc == 1:
                 if cnt < 1 or cnt > 2000 or not all(self._coil_ok(a) for a in (addr, addr + cnt - 1)):
                     return exc(2)
-                bits = [self.get_mx(*divmod(a - 0x3000, 16)) for a in range(addr, addr + cnt)]
+                bits = [self.get_coil(a) for a in range(addr, addr + cnt)]
                 out = bytearray((cnt + 7) // 8)
                 for i, b in enumerate(bits):
                     if b:
@@ -84,6 +110,10 @@ class FakeWago:
                 return bytes([1, len(out)]) + bytes(out)
             if cnt < 1 or cnt > 125:
                 return exc(3)
+            if addr == 0x2030:
+                if cnt > len(self.modules):
+                    return exc(2)
+                return bytes([3, 2 * cnt]) + struct.pack(f">{cnt}H", *self.modules[:cnt])
             vals = [self._read_reg(a) for a in range(addr, addr + cnt)]
             if any(v is None for v in vals):
                 return exc(2)
@@ -93,7 +123,7 @@ class FakeWago:
             self.requests.append((fc, addr, 1))
             if not self._coil_ok(addr):
                 return exc(2)
-            self.set_mx(*divmod(addr - 0x3000, 16), val == 0xFF00)
+            self.set_coil(addr, val == 0xFF00)
             return pdu[:5]
         if fc == 6:
             addr, val = struct.unpack(">HH", pdu[1:5])
@@ -113,7 +143,7 @@ class FakeWago:
             data = pdu[6:]
             self.requests.append((fc, addr, cnt))
             for i in range(cnt):
-                self.set_mx(*divmod(addr + i - 0x3000, 16), bool(data[i // 8] >> (i % 8) & 1))
+                self.set_coil(addr + i, bool(data[i // 8] >> (i % 8) & 1))
             return pdu[:5]
         return exc(1)
 
@@ -147,4 +177,8 @@ class FakeWago:
             self.server.close()
             for w in list(self._writers):
                 w.close()
-            await self.server.wait_closed()
+            try:
+                # the integration under test may still hold its connection (HA is torn down after this fixture)
+                await asyncio.wait_for(self.server.wait_closed(), 2)
+            except TimeoutError:
+                pass

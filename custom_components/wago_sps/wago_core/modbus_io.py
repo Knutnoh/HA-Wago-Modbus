@@ -1,7 +1,7 @@
 """Modbus TCP access to the WAGO with as few requests and connections as possible.
 
 * exactly one TCP connection per config entry, all requests serialised by one asyncio.Lock
-  (the 750-881 accepts only a few Modbus TCP connections, and IP-Symcon / the HA modbus-proxy use some)
+  (the 750-881 accepts only a few Modbus TCP connections, and other clients or a Modbus proxy use some)
 * points are grouped into block reads (FC1 coils, FC3 registers) of at most 125 registers / 2000 coils,
   neighbouring blocks are merged when the gap is small
 * a block that fails with an exception response marks only its own points as unavailable
@@ -81,13 +81,38 @@ class WagoModbus:
         if self._client is not None and self._client.connected:
             return self._client
         if self._client is None:
-            self._client = AsyncModbusTcpClient(self.host, port=self.port, timeout=self.timeout, retries=1)
-            params = inspect.signature(self._client.read_coils).parameters
-            self._unit_kw = "device_id" if "device_id" in params else "slave"
+            # host names (e.g. a proxy add-on) may resolve to IPv6 first while the server only listens on IPv4:
+            # try every address, remember the one that answers
+            last = None
+            for addr in await self._addresses():
+                client = AsyncModbusTcpClient(addr, port=self.port, timeout=self.timeout, retries=1)
+                if await client.connect():
+                    params = inspect.signature(client.read_coils).parameters
+                    self._unit_kw = "device_id" if "device_id" in params else "slave"
+                    self._client = client
+                    return client
+                client.close()  # no reconnect loop in the background
+                last = addr
+            raise WagoConnectionError(f"Keine Verbindung zu {self.host}:{self.port}" + (f" ({last})" if last else ""))
         ok = await self._client.connect()
         if not ok:
+            self._client.close()
+            self._client = None
             raise WagoConnectionError(f"Keine Verbindung zu {self.host}:{self.port}")
         return self._client
+
+    async def _addresses(self) -> list[str]:
+        import socket
+
+        try:
+            infos = await asyncio.get_running_loop().getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM)
+        except OSError as err:
+            raise WagoConnectionError(f"{self.host} nicht auflösbar: {err}") from err
+        out: list[str] = []
+        for fam, *_rest, sockaddr in sorted(infos, key=lambda i: i[0] != socket.AF_INET):  # IPv4 first
+            if sockaddr[0] not in out:
+                out.append(sockaddr[0])
+        return out
 
     async def close(self) -> None:
         async with self._lock:
@@ -189,6 +214,11 @@ class WagoModbus:
     async def write_sequence(self, items: list[tuple[ModbusPoint, Any]]) -> None:
         for p, v in items:
             await self.write_point(p, v)
+
+    async def read_raw(self, table: str, start: int, count: int) -> list | None:
+        """One block read under the lock (used by the scan); None on an exception response."""
+        async with self._lock:
+            return await self.read_block(ReadBlock(table, start, count))
 
     # ----------------------------------------------------------------------------- device info
     async def device_info(self) -> dict[str, Any]:

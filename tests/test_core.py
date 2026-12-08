@@ -101,10 +101,10 @@ def test_discover_beispiel(beispiel_text):
     assert flur.name == "Flur OG" and "brightness" not in flur.points
     assert res.counts() == {
         "light": {"auto": 2, "optional": 0},
-        "switch": {"auto": 0, "optional": 3},
-        "number": {"auto": 0, "optional": 5},
+        "switch": {"auto": 0, "optional": 5},
+        "number": {"auto": 0, "optional": 6},
         "sensor": {"auto": 1, "optional": 1},
-        "binary_sensor": {"auto": 0, "optional": 3},
+        "binary_sensor": {"auto": 0, "optional": 4},
     }
     # bit/word used by the dimmer are not offered again
     assert "switch:SPS_BIT1_IPS_ADRESSE_12288" not in by

@@ -1,113 +1,164 @@
 # WAGO SPS (CODESYS 2.3) für Home Assistant
 
-Custom Integration `wago_sps` für einen **WAGO 750-881** mit CODESYS-2.3-Programm. Sie legt die
-Home-Assistant-Entitäten automatisch an. Die Namen kommen aus dem CODESYS-Projekt (EXP-Export), die
-Werte live über Modbus TCP.
+Benutzerdefinierte Integration (HACS) für WAGO-Controller der Reihe **750-880 / 750-881 / 750-352** (CODESYS 2.3,
+Modbus TCP). Sie ersetzt die Modbus-YAML-Konfiguration: Geräte werden **in der Oberfläche** angelegt.
 
-Über Modbus liefert die SPS nur Zahlen an Adressen. Namen, Räume und die Zuordnung von Dimmer-Bit
-und Helligkeitswort stehen nur im Projekt. Deshalb braucht die Integration die EXP-Datei.
+* **Ohne Projektdatei:** Die SPS wird nur lesend durchsucht. Gefunden werden die gesteckten Klemmen, alle digitalen
+  und analogen Ein- und Ausgänge sowie ein wählbarer Merkerbereich, jeweils mit dem aktuellen Wert. Daraus wählst du
+  die Datenpunkte für deine Geräte.
+* **Mit Projektdatei (optional):** Lädst du den CODESYS-Export (`*.EXP`) hoch, tragen die Datenpunkte die
+  Variablennamen und Kommentare aus dem Projekt. Zusätzlich schlägt die Integration Geräte vor.
+* **Zugang:** Direkt zur SPS oder über einen Modbus-Proxy, zum Beispiel die in Home Assistant installierte
+  Modbus-Proxy-App. Die Integration nutzt immer **eine** Verbindung pro SPS.
 
-## Was angelegt wird
+## Gerätetypen
 
-| Aus dem Projekt | wird in HA | Standard |
-|---|---|---|
-| Eltako-Dimmer `FB_Eltako_EUD12NPN_UC…` in CFC-Programmen | **Licht**. Das Merker-Bit an `xLampenStatus`/`xEIN_Schalter` schaltet ein/aus. Bei Baustein-Version 2 kommt das INT-Wort an `iHelligkeit_pro`/`iSollwert_pro` als Helligkeit dazu (0–100 %, -1 = unbekannt) | automatisch |
-| REAL-Merker (`%MD`), die das Programm benutzt (z. B. Zähler) | Sensor | automatisch |
-| übrige REAL-Merker | Sensor | wählbar |
-| Merker-Bits (`%MX`) | Schalter | wählbar |
-| Merker-Bytes/-Worte/-Doppelworte (`%MB/%MW/%MD`, Ganzzahl) | Zahl | wählbar |
-| physische Eingänge/Ausgänge (`%IX/%IW/%QX/%QW`, Steuerungskonfiguration und GVL) | Binärsensor/Sensor, **nur lesen** | wählbar |
+| Art | HA-Entität | Datenpunkte | Einstellungen |
+|---|---|---|---|
+| Licht (Schalten / Dimmen) | `light` | Bit; optional Helligkeitswort 0–100 % | – |
+| Schalter / Steckdose / Pumpe | `switch` | Bit | invertieren |
+| Bewegungsmelder / Präsenz | `binary_sensor` (motion) | Bit | invertieren |
+| Fenster- / Türkontakt | `binary_sensor` | Bit | Fenster/Tür/Tor/Öffnung, invertieren |
+| Zustand (nur Anzeige) | `binary_sensor` | Bit | invertieren |
+| Temperatur | `sensor` (°C) | Wort oder REAL | Faktor (z. B. 0,1) |
+| Messwert / Zähler | `sensor` | Wort oder REAL | Faktor, Einheit |
+| Einstellwert | `number` | Wort oder REAL | Faktor, Einheit, Min/Max |
+| Heizung / Raumregler | `climate` | Sollwert; optional Isttemperatur, Freigabe-Bit, Ventil-Bit | Faktor, Min/Max |
+| Jalousie / Rollladen | `cover` | Bits AUF/AB; optional STOPP, Position schreiben/lesen | Impuls oder Dauersignal, Impulsdauer, Position umkehren |
+| Türöffner / Taster | `button` | Bit (wird kurz gesetzt) | Impulsdauer |
 
-* **Namen:** Bei Lichtern ist es der Instanzname (`Esszimmer_Ecke` → „Esszimmer Ecke“). Bei Merkern ist
-  es der Kommentar ohne „Modbusadresse …“ und ohne ein angehängtes „schreiben“. Sonst wird der Variablenname verwendet.
-* **Räume/Etagen:** Jedes Licht bekommt ein eigenes Gerät mit dem Raum als vorgeschlagenem Bereich. Ab HA 2026
-  heißt das Gerät „Licht“, weil HA Namen und IDs aus Bereich + Gerät bildet (`light.esszimmer_licht`,
-  „Esszimmer Licht“). Bei älteren HA-Versionen heißt das Gerät wie der Raum. Die Etage
-  kommt aus dem POU-Namen (`EG_Beleuchtung` → Erdgeschoss, `OG_…`, `DG_…`, `KG_…`). Sie steht als Attribut
-  `etage` an der Entität. HA kann Bereiche keiner Etage automatisch zuordnen, das macht man einmal von Hand.
-* **Prüfung:** Steht im Kommentar „Modbusadresse N“, vergleicht die Integration N mit der berechneten Adresse.
-  Abweichungen landen im Log und im Report.
+Jedes Gerät wird ein eigenes Gerät in Home Assistant, hängt unter der SPS und kann einem Bereich (Raum)
+zugeordnet werden.
 
-### Adressen (WAGO 750-881, Handbuch v1.1.2, Kap. 12.2.4)
+**Faktor:** HA zeigt Rohwert × Faktor an. Beim Schreiben wird durch den Faktor geteilt. Beispiel: Die SPS speichert
+21,5 °C als `215`, dann ist der Faktor 0,1.
 
-| IEC | Modbus |
-|---|---|
-| `%MXw.b` | Coil 12288 + 16·w + b (FC1/FC5) |
-| `%MWn` | Holding-Register 12288 + n (FC3/FC6) |
-| `%MBn` | Byte n mod 2 (gerade = Low-Byte) von Register 12288 + n div 2 |
-| `%MDn` | Register 12288 + 2n (Low-Wort) und 12288 + 2n + 1 (High-Wort) |
-| `%IXw.b` / `%IWn` | Bit b von Register w / Register n (0x0000–0x00FF) |
-| `%QXw.b` / `%QWn` | Bit b von Register 512 + w / Register 512 + n (Rücklesen des Ausgangsabbilds) |
+**Licht mit Helligkeit:** Beim Einschalten mit Helligkeit wird erst das Wort (1–100 %) und dann das Bit geschrieben.
+Meldet die SPS −1 oder einen Wert außerhalb von 0–100, behält HA die letzte bekannte Helligkeit.
 
-Physische Eingänge liest die Integration über das Registerabbild, nicht über FC2. Die Bit-Nummern von
-FC2 zählen nur die digitalen Klemmen, die Register-Adressen passen dagegen direkt zur `%IX`-Adresse
-im Projekt. Die Integration schreibt nie auf physische Ausgänge.
+**Jalousie:**
+* *Impuls:* AUF/AB/STOPP werden kurz gesetzt und wieder zurückgesetzt. Das passt für Bausteine, die auf Flanken
+  reagieren. Ohne STOPP-Bit wird zum Anhalten die zuletzt gefahrene Richtung erneut gepulst.
+* *Dauersignal:* Das Richtungsbit bleibt gesetzt, Stopp setzt beide zurück.
+* *Position:* Optional ein Wort 0–100 % (100 = offen). Zählt die SPS umgekehrt, die Einstellung „Position umkehren“
+  wählen.
 
-## Modbus-Last
+## Was gelesen und was geschrieben werden kann
 
-* **Eine** TCP-Verbindung pro SPS. Alle Anfragen laufen nacheinander. Die 750-881 hat nur wenige
-  Modbus-Verbindungen, und IP-Symcon und der Proxy brauchen auch welche.
-* Die Werte werden in **Blöcken** gelesen: höchstens 125 Register bzw. 2000 Coils pro Anfrage, Lücken werden mitgelesen.
-  Für das Projekt hier sind das pro Zyklus 2 Anfragen (nur die automatischen Entitäten) bzw. 7 Anfragen (alle 320 Entitäten).
-  Antwortet die SPS auf einen zusammengelegten Block mit „Illegal data address“, liest die
-  Integration die Teile danach einzeln.
-* Das Abfrageintervall ist einstellbar (Standard 5 s).
-* Die 750-881 schließt Verbindungen nach 60 s ohne Anfrage (Register 0x1030). Die Integration baut sie bei Bedarf neu auf.
+Adressen nach WAGO-Handbuch 750-881 v1.1.2, Kap. 12.2.4/12.2.5:
+
+| IEC-Adresse | Modbus | Lesen | Schreiben |
+|---|---|---|---|
+| `%MX w.b` (Merkerbit) | Coil `12288 + 16·w + b` | ja | **ja** |
+| `%MW n` / `%MB n` / `%MD n` | Register `12288 + n` / in `%MW n/2` / `12288 + 2n` (2 Register, unteres Wort zuerst) | ja | **ja** |
+| `%IX 256.0 … 511.15` / `%IW 256 … 511` (Feldbus-Eingangsvariablen) | Coil `0x2000 + …` / Register `0x0300 + …` | ja | **ja** |
+| `%IX` / `%IW 0 … 255` (physische Eingänge) | Register `0 … 255` | ja | nein |
+| `%QX` / `%QW 0 … 255` (physische Ausgänge) | Register `0x0200 …` | ja | nein |
+| `%QX` / `%QW 256 … 511` (Feldbus-Ausgangsvariablen) | Coil `0x1000 …` / Register `0x0100 …` | ja | nein |
+
+**Physische Ausgänge sind absichtlich nur lesbar:** Das SPS-Programm schreibt sein Ausgangsabbild in jedem Zyklus
+neu, ein Schreiben von außen würde sofort überschrieben. Zum Steuern braucht das Programm einen Merker oder eine
+Feldbus-Variable, die es auswertet, etwa `xLicht_Kueche AT %MX10.0 : BOOL;`. Variablen **ohne** `AT %…`-Adresse
+sind über Modbus nicht erreichbar.
+
+Im Gerätedialog kannst du jede Adresse auch eintippen, zum Beispiel `%MX12.3`, `%MW40`, `%MD5:REAL` oder
+`%MD6:DINT`. Ohne Typangabe gilt `BOOL` für `X`, `INT` für `W`, `BYTE` für `B` und `REAL` für `D`.
+
+### So findet die Suche die Ein- und Ausgänge
+
+Alle Abfragen sind nur lesend:
+1. Register `0x1022–0x1025` liefern die Größe des Prozessabbilds: analoge Aus- und Eingangsworte sowie die Zahl
+   der digitalen Aus- und Eingänge.
+2. Register `0x2030` liefert die Liste der gesteckten Klemmen. Digitale Klemmen melden sich als Code mit
+   Kanalzahl und Richtung, analoge mit ihrer Artikelnummer (z. B. 750-459).
+3. Im Wortabbild stehen zuerst die analogen Worte, danach folgen die digitalen Kanäle bitweise. Der erste
+   digitale Eingang ist also `%IX<Anzahl Analogworte>.0`.
+4. Zum Schluss liest die Integration die Werte aller gefundenen Datenpunkte. Vorgabe für die Merker:
+   `%MW0–127` und `%MX0.0–31.15`. Den Bereich stellst du unter „SPS neu durchsuchen“ ein.
+
+## Vorschläge aus dem CODESYS-Projekt
+
+Die Vorschläge sind ein Startpunkt und funktionieren mit jedem Projekt:
+* **Erkannte Funktionsbausteine** werden über die Verdrahtung im CFC zugeordnet und sind **vorausgewählt**. Derzeit
+  sind das die Eltako-Dimmer-Bausteine `FB_Eltako_EUD12NPN_UC…`: Licht mit Bit und, falls verdrahtet,
+  Helligkeitswort. Der Raum ergibt sich aus dem Instanznamen.
+* **Treffer anhand von Namen** werden nur **angeboten**. Ausgewertet werden deutsche und englische Wörter in
+  Variablenname oder Kommentar:
+
+  | Gerät | Suchwörter |
+  |---|---|
+  | Licht | Licht, Lampe, Leuchte, Beleuchtung, light, lamp |
+  | Schalter | Steckdose, Pumpe, Lüfter, Ventilator, socket, outlet, pump, fan |
+  | Bewegungsmelder | BWM, Bewegung, Präsenz, motion, PIR, occupancy |
+  | Kontakt | Fenster, Kontakt, Reed, window, door_contact |
+  | Türöffner | Türöffner, Summer, door_opener, buzzer |
+  | Temperatur | Temp… |
+  | Heizung | Heiz…Soll, Soll…Temp, setpoint |
+  | Jalousie | Bit-Paare wie `Rollo_Kueche_Auf`/`_Ab` oder `Blind_Living_Up`/`_Down` |
+
+  Zum Schreiben werden nur schreibbare Datenpunkte vorgeschlagen.
+
+Das Projekt lässt sich jederzeit unter „Projekt (EXP) hochladen“ nachreichen oder ersetzen. Angelegte Geräte
+bleiben dabei unverändert.
 
 ## Installation
 
 ### HACS (benutzerdefiniertes Repository)
-1. Diesen Ordner `ha-wago-discovery/` als eigenes Git-Repository veröffentlichen (privat geht auch).
-   Bei einem eigenen Fork in `manifest.json` die URLs bei `documentation`/`issue_tracker` anpassen.
-2. HACS → Integrationen → ⋮ → Benutzerdefinierte Repositories → URL eintragen, Kategorie „Integration“.
+1. Das Repository muss **öffentlich** sein: HACS kann private Repositories nicht installieren.
+2. HACS → ⋮ → Benutzerdefinierte Repositories → Repository-URL eintragen, Typ „Integration“.
 3. „WAGO SPS (CODESYS 2.3)“ installieren und Home Assistant neu starten.
 
 ### Von Hand
-`custom_components/wago_sps/` nach `/config/custom_components/wago_sps/` kopieren und HA neu starten.
-**Keine** `.exp`-Datei mitkopieren, außer bewusst für Schritt 2 unten.
-
-Abhängigkeit: `pymodbus>=3.6`. Home Assistant bringt das für die eingebaute Modbus-Integration schon mit.
-Die Integration funktioniert mit dem alten (`slave=`) und dem neuen (`device_id=`) pymodbus-Aufruf.
+`custom_components/wago_sps` nach `<HA-config>/custom_components/wago_sps` kopieren und Home Assistant neu starten.
+`pymodbus` installiert Home Assistant selbst.
 
 ## Einrichtung
 
-1. **CODESYS:** Projekt → Exportieren → „Alles“ → `projekt.exp`. Wichtig sind die globalen Variablen, die
-   CFC-Programme mit den Dimmern und die Steuerungskonfiguration.
-2. **HA:** Einstellungen → Geräte & Dienste → Integration hinzufügen → „WAGO SPS“.
-   Wird die SPS per DHCP gesehen (MAC-Präfix `00:30:DE`), erscheint sie auch von selbst als „Entdeckt“.
-   * **Host/Port:** die SPS (ihre IP-Adresse, Port 502) **oder** der vorhandene **modbus-proxy**
-     (Host und Port des Add-ons). Über den Proxy teilen sich HA-YAML-Modbus und diese Integration eine
-     SPS-Verbindung.
-   * **Unit-ID:** 1. Die 750-881 ignoriert sie, manche Proxys brauchen 1.
-   * **EXP-Datei:** hochladen **oder** einen Pfad im HA-Konfigurationsordner angeben (z. B. `wago/projekt.exp`).
-3. Die Integration liest die Datei, testet die Verbindung (Firmware/Typ aus Register 0x2010–0x2012,
-   MAC aus 0x1031) und legt Lichter und benutzte Zähler an.
-4. **Mehr Entitäten:** Integration → Konfigurieren → „Entitäten auswählen“. Merker und E/A sind nach
-   Kategorie gruppiert, im Programm benutzte Variablen stehen oben.
+1. Einstellungen → Geräte & Dienste → Integration hinzufügen → **„WAGO SPS“**. Wird die SPS per DHCP erkannt
+   (MAC-Präfix `00:30:DE`), erscheint sie auch von selbst unter „Entdeckt“.
+2. Verbindung eintragen:
+   * **Host/Port:** die IP der SPS und Port 502, **oder** Host und Port der Modbus-Proxy-App. Hostnamen gehen
+     auch; liefert der Name zuerst eine IPv6-Adresse, versucht die Integration auch die IPv4-Adresse.
+   * **Unit-ID:** Die 750-881 ignoriert sie. Manche Proxys brauchen 1.
+   * **EXP-Datei (optional):** In CODESYS 2.3 *Projekt → Exportieren*, dann hier hochladen. Alternativ einen Pfad im
+     HA-Konfigurationsordner angeben (z. B. `wago/projekt.exp`).
+3. Die Integration verbindet sich und durchsucht die SPS. Danach zeigt sie das Ergebnis und die Vorschläge an.
+4. Weitere Geräte: **Konfigurieren → Gerät anlegen** → Art, Name und Bereich wählen → Datenpunkte aus der
+   durchsuchbaren Liste wählen (mit Name, Klemme/Kanal und aktuellem Wert) oder Adresse eintippen.
 
-### Projekt geändert?
-Konfigurieren → „Geänderte EXP-Datei einlesen“:
-* Neue Dimmer und neue benutzte Zähler kommen automatisch dazu. Neue Merker erscheinen in der Auswahl.
-* Entitäten, deren Variable fehlt, zeigt HA als „nicht mehr bereitgestellt“. Dazu kommt eine Reparaturmeldung
-  mit der Liste. Gelöscht wird nichts automatisch.
-* Die IDs bleiben stabil, solange Variablen- bzw. Instanznamen gleich bleiben. Eine geänderte Adresse
-  wird übernommen.
+**Konfigurieren**-Menü:
+* **Gerät anlegen**
+* **Gerät bearbeiten / löschen:** Ändert Name, Bereich, Datenpunkte und Einstellungen. Gelöschte Geräte
+  verschwinden mitsamt ihren Entitäten.
+* **Vorschläge aus dem Projekt:** zeigt noch nicht angelegte Vorschläge.
+* **Projekt (EXP) hochladen:** liest ein neues oder geändertes Projekt ein.
+* **SPS neu durchsuchen:** zum Beispiel nach dem Stecken neuer Klemmen, oder um den Merkerbereich zu ändern.
+* **Verbindung und Abfrage:** Host, Port, Unit-ID, Abfrageintervall (Standard 5 s) und Wortreihenfolge für
+  32-Bit-Werte.
 
-### Einstellungen
-Konfigurieren → „Verbindung und Abfrage“: Host, Port, Unit-ID, Intervall, Wortreihenfolge für 32-Bit-Werte
-(Standard: Low-Wort zuerst, wie die WAGO es ablegt).
+### Umstieg von Modbus-YAML
+Lichter oder Schalter, die schon in `configuration.yaml` / `modbus.yaml` stehen und dieselben Adressen nutzen,
+erscheinen sonst doppelt. Lege die Geräte hier an, prüfe sie und entferne dann die YAML-Einträge.
 
-## Hinweise zum Projekt hier
+### Update von Version 0.1
+Bestehende Einrichtungen werden automatisch übernommen. Aus den in 0.1 ausgewählten Entitäten werden Geräte
+(Lichter, Schalter, Zahlen, Sensoren), Entity-IDs und Automationen bleiben erhalten. Danach einmal „SPS neu
+durchsuchen“, damit die Auswahlliste auch die physischen Ein-/Ausgänge und Merker enthält.
 
-* Die vorhandenen YAML-Lichter in `modbus.yaml` (z. B. `light.licht_esszimmer`) schalten dieselben Coils.
-  Nach dem Einrichten gibt es jedes Licht doppelt. Entweder die YAML-Lichter entfernen oder die neuen
-  Lichter in HA deaktivieren. Die Integration ändert an `modbus.yaml` nichts.
-* Das Projekt nutzt derzeit `FB_Eltako_EUD12NPN_UC_1`. Die Lichter sind deshalb nur ein/aus. Sobald ein Raum
-  auf Version 2 umgestellt und `SPS_INT2xx` an `iSollwert_pro`/`iHelligkeit_pro` verdrahtet ist
-  (siehe `eltako/HOMEASSISTANT.md`), wird das Licht nach dem erneuten Einlesen dimmbar.
-* Helligkeit wie in `eltako/HOMEASSISTANT.md`: Zuerst wird das Wort (1–100 %) geschrieben, danach das Bit. Aus
-  schreibt nur das Bit. Liefert der Baustein -1 (0xFFFF), behält HA die letzte Helligkeit. HA schreibt nie 0 %
-  für „ein mit Helligkeit“.
+## Modbus-Last
+* **Eine** TCP-Verbindung pro SPS, alle Abfragen nacheinander. Die 750-881 nimmt nur wenige Verbindungen an. Über
+  die Modbus-Proxy-App teilen sich mehrere Programme eine Verbindung.
+* Alle Datenpunkte aller Geräte werden in möglichst wenigen Blockabfragen gelesen: bis 125 Register bzw. 2000 Coils
+  pro Abfrage. Liefert ein zusammengefasster Block einen Fehler, wird er in Teile aufgeteilt.
+* Die 750-881 schließt Verbindungen nach 60 s ohne Anfrage (Register 0x1030). Die Integration baut sie bei Bedarf
+  neu auf.
+
+## Grenzen
+* Für CODESYS 2.3 auf 750-880/-881/-352. PFC100/PFC200 mit CODESYS 3 / e!COCKPIT haben keine feste Modbus-Tabelle
+  und werden nicht unterstützt.
+* Nur Variablen mit fester Adresse (`AT %M…`, `%I…`, `%Q…`) sind erreichbar.
+* Gegen eine echte SPS ist Version 0.2 noch nicht getestet, nur gegen eine nachgebildete SPS in den Tests.
+  Bitte die ersten Geräte einzeln prüfen.
 
 ## Tests
 
@@ -117,39 +168,21 @@ py -3.13 -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
-* `tests/test_core.py`: Parser, Adressabbildung, Klassifizierung und erneutes Einlesen am erfundenen
-  `tests/fixtures/beispiel.exp`. Ist die private Projektdatei des NetDeck-Repos vorhanden, prüft ein Test sie
-  ebenfalls. Er gibt nur Anzahlen aus, keine Namen oder Inhalte. Fehlt die Datei, wird er übersprungen.
-* `tests/test_modbus.py`: Blocklesen, Schreiben, eine Verbindung, Neuverbindung, aufgeteilte Blöcke, gegen einen
-  eigenen **Fake-WAGO auf 127.0.0.1** (`tests/fake_wago.py`). Die echte SPS wird nie angesprochen.
-* `tests/test_ha.py`: Config-Flow, DHCP, Optionen, erneutes Einlesen, Entity-IDs und Licht-Schreibreihenfolge in
-  einer echten HA-Testinstanz. Braucht `pytest-homeassistant-custom-component` (Python 3.14) und wird sonst
-  übersprungen. Unter Linux/WSL geht das direkt. Unter Windows (getestet mit HA 2026.10.4):
-  das venv unter einem **kurzen Pfad** anlegen (sonst „Dateiname zu lang“ beim Laden von `ciso8601`), und für die
-  Unix-Module `fcntl`/`resource` zwei leere Platzhalter über `PYTHONPATH` bereitstellen. `tests/conftest.py`
-  erlaubt unter Windows lokale Sockets (nur 127.0.0.1), weil die asyncio-Schleife dort ein Socket-Paar braucht.
+* `tests/test_core.py`, `tests/test_devices.py`: Parser, Adressen, Suche (Klemmen, Prozessabbild, Werte), Datenpunkt-
+  Katalog, Vorschläge und Prüfung der Gerätedaten, am erfundenen Projekt `tests/fixtures/beispiel.exp`.
+* `tests/test_modbus.py`: Blocklesen, Schreiben, nur eine Verbindung, Neuverbindung, Hostnamen, gegen eine
+  **nachgebildete WAGO auf 127.0.0.1** (`tests/fake_wago.py`).
+* `tests/test_ha.py`: Einrichtung mit und ohne Projekt, Vorschläge, Geräte anlegen/bearbeiten/löschen, Bereich,
+  Licht, Schalter, Bewegungsmelder, Jalousie-Impulse, Heizung mit Faktor, Türöffner auf Feldbus-Variable,
+  Projekt nachreichen, neu durchsuchen, Einstellungen, DHCP, Fehlerfälle und Übernahme aus Version 0.1. Läuft in
+  einer echten HA-Testinstanz mit `pytest-homeassistant-custom-component` (getestet mit HA 2026.10.4) und wird
+  ohne diese übersprungen. Unter Windows: venv unter einem **kurzen Pfad** anlegen (sonst „Dateiname zu lang“
+  bei `ciso8601`) und für `fcntl`/`resource` leere Platzhaltermodule über `PYTHONPATH` bereitstellen.
+* Liegt eine private Projektdatei unter `../server/test/fixtures/private/projekt.exp`, prüft ein Test sie ebenfalls
+  und gibt nur Anzahlen aus. Fehlt sie, wird der Test übersprungen.
 
-Offline-Report, welche Entitäten eine EXP-Datei ergäbe:
+Offline-Report, was eine EXP-Datei ergibt (Datenpunkte, Vorschläge):
 
 ```powershell
 .venv\Scripts\python tools\entity_report.py pfad\zu\projekt.exp
 ```
-
-## Symboldatei statt EXP-Upload? (nicht geprüft, nur Anleitung)
-
-Idee: CODESYS 2.3 kann eine Symboldatei erzeugen (Projekt → Optionen → Symbolkonfiguration → „Symboleinträge
-erzeugen“, Dateien `*.SYM`/`*.SYM_XML` und `*.SDB`). Wenn sie mit dem Bootprojekt auf die 750-881 geladen wird,
-könnte HA sie direkt von der SPS holen. Die 750-881 hat einen Webserver (WBM) und einen FTP-Server mit
-Flash-Dateisystem.
-
-So lässt sich das **vom Benutzer selbst** prüfen. Die Integration und diese Sitzung haben die SPS nicht kontaktiert.
-1. In CODESYS nachsehen, ob „Symboleinträge erzeugen“ aktiv ist und ob neben dem Projekt `*.SYM`/`*.SDB` entsteht.
-2. Im WBM (`http://<IP der SPS>`) unter den Ports/Diensten nachsehen, ob FTP aktiv ist.
-3. Mit einem FTP-Programm **nur lesend** anmelden (Zugangsdaten laut WBM bzw. Handbuch). Das Verzeichnis auflisten
-   und nach `*.SDB`, `*.SYM`, `*.SYM_XML`, `DEFAULT.PRG`, `DEFAULT.CHK` suchen. Nichts löschen oder hochladen.
-
-Selbst wenn es klappt, ersetzt die Symboldatei die EXP-Datei **nur teilweise**. Sie enthält Namen, Typen und
-Adressen, aber keine Kommentare (keine Raumnamen) und keine CFC-Verdrahtung. Ohne Verdrahtung kann die
-Integration Dimmer-Bit und Helligkeitswort nicht zuordnen und Lichter nicht erkennen. Sinnvoller ist der geplante
-zweite Weg: Die Integration holt die EXP-Datei über die API von NetDeck, das das Projekt ohnehin importiert.
-Das ist noch nicht umgesetzt.

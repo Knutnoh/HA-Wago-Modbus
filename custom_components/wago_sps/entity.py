@@ -1,87 +1,92 @@
-"""Base entity: one EntitySpec from the project, values from the coordinator."""
+"""Base entity: one device created in the UI (DeviceSpec), values from the coordinator."""
 from __future__ import annotations
 
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.const import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER
+from .const import DOMAIN
 from .coordinator import WagoCoordinator
-from .wago_core.addressing import COILS
-from .wago_core.discovery import CAT_INPUT, CAT_OUTPUT, EntitySpec
-
+from .wago_core.addressing import COILS, ModbusPoint
+from .wago_core.devices import DEVICE_TYPES, DeviceSpec
 
 # HA >= 2026.8 links child devices by registry id (``via_device_id``); older versions by identifier tuple
 _VIA_BY_ID = "via_device_id" in DeviceInfo.__annotations__
-# HA >= 2026 builds entity IDs and names from area + device + entity. The room is the device's area, so the
-# device is just called "Licht" (-> light.esszimmer_licht, "Esszimmer Licht"); older HA: device = room name.
-_AREA_IN_NAMES = hasattr(er, "EntityNamePart")
 
 
 def hub_identifier(entry: ConfigEntry) -> str:
     return entry.unique_id or entry.entry_id
 
 
-def specs_for(coordinator: WagoCoordinator, platform: str) -> list[EntitySpec]:
-    return [s for s in coordinator.specs if s.platform == platform]
+def device_identifier(entry: ConfigEntry, spec: DeviceSpec) -> str:
+    return f"{hub_identifier(entry)}_{spec.id}"
+
+
+def devices_for(coordinator: WagoCoordinator, platform: str) -> list[DeviceSpec]:
+    return [d for d in coordinator.devices if d.type in DEVICE_TYPES and DEVICE_TYPES[d.type].platform == platform]
 
 
 class WagoEntity(CoordinatorEntity[WagoCoordinator]):
-    _attr_has_entity_name = True
+    """The main (and only) entity of a device; it carries the device's name."""
 
-    def __init__(self, coordinator: WagoCoordinator, spec: EntitySpec) -> None:
+    _attr_has_entity_name = True
+    _attr_name = None
+
+    def __init__(self, coordinator: WagoCoordinator, spec: DeviceSpec) -> None:
         super().__init__(coordinator)
         entry = coordinator.config_entry
-        hub = hub_identifier(entry)
         self.spec = spec
-        self._attr_unique_id = f"{hub}_{spec.key}"
-        if spec.room:
-            # lights get a device per room, so HA can put it into the matching area
-            info = DeviceInfo(
-                identifiers={(DOMAIN, f"{hub}_{spec.key}")},
-                name="Licht" if _AREA_IN_NAMES else spec.name,
-                manufacturer="Eltako",
-                model=f"EUD12NPN-UC über {spec.pou or 'SPS'}",
-                suggested_area=spec.room,
-            )
-            if _VIA_BY_ID:
-                if coordinator.hub_device_id:
-                    info["via_device_id"] = coordinator.hub_device_id
-            else:
-                info["via_device"] = (DOMAIN, hub)
-            self._attr_device_info = info
-            self._attr_name = None
+        self.pts: dict[str, ModbusPoint] = spec.points()
+        self._attr_unique_id = device_identifier(entry, spec)
+        info = DeviceInfo(
+            identifiers={(DOMAIN, device_identifier(entry, spec))},
+            name=spec.name,
+            manufacturer="WAGO SPS",
+            model=DEVICE_TYPES[spec.type].label,
+        )
+        if spec.area_name and not spec.area_id:
+            info["suggested_area"] = spec.area_name
+        if _VIA_BY_ID:
+            if coordinator.hub_device_id:
+                info["via_device_id"] = coordinator.hub_device_id
         else:
-            self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, hub)}, manufacturer=MANUFACTURER)
-            self._attr_name = spec.name
-        if spec.category in (CAT_INPUT, CAT_OUTPUT):
-            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+            info["via_device"] = (DOMAIN, hub_identifier(entry))
+        self._attr_device_info = info
 
-    def value(self, role: str = "value") -> Any:
-        p = self.spec.points.get(role)
+    def value(self, role: str) -> Any:
+        p = self.pts.get(role)
         if p is None or not self.coordinator.data:
             return None
         return self.coordinator.data.get(p.key)
 
+    def scaled(self, role: str) -> float | None:
+        v = self.value(role)
+        if v is None:
+            return None
+        out = v * float(self.spec.opt("faktor") or 1.0)
+        return round(out, 6)
+
+    def raw_for(self, role: str, value: float) -> int | float:
+        raw = value / float(self.spec.opt("faktor") or 1.0)
+        return raw if self.pts[role].dtype == "REAL" else int(round(raw))
+
+    def bit(self, role: str) -> bool | None:
+        v = self.value(role)
+        if v is None:
+            return None
+        return (not v) if self.spec.opt("invertieren") else bool(v)
+
     @property
     def available(self) -> bool:
-        if not super().available or not self.coordinator.data:
+        if not super().available or self.coordinator.data is None:
             return False
-        return all(p.key in self.coordinator.data for p in self.spec.points.values())
+        return all(p.key in self.coordinator.data for p in self.pts.values())
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attrs: dict[str, Any] = {
-            "variablen": self.spec.variables,
-            "iec_adressen": self.spec.iec,
-            "modbus": [f"{'Coil' if p.table == COILS else 'Register'} {p.address}" for p in self.spec.points.values()],
+        return {
+            "datenpunkte": {r: ref.split(":")[0] for r, ref in self.spec.roles.items() if ref},
+            "modbus": {r: f"{'Coil' if p.table == COILS else 'Register'} {p.address}" for r, p in self.pts.items()},
         }
-        if self.spec.floor:
-            attrs["etage"] = self.spec.floor
-        if self.spec.comment:
-            attrs["kommentar"] = self.spec.comment
-        return attrs
